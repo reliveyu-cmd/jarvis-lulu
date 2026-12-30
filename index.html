@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis 噜噜 · 动作预览</title>
+<link rel="icon" href="avatar.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f5ef;color:#182a43;font:16px/1.6 system-ui,"PingFang SC",sans-serif}
+main{width:min(870px,92%);margin:clamp(25px,10vh,120px) auto 32px}
+header,footer,.controls{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{margin:0;font-size:clamp(32px,5vw,48px);letter-spacing:-.04em}
+small{font:600 12px/1.6 monospace;letter-spacing:.15em;color:#805014}
+article{display:grid;grid-template-columns:1fr 1fr;background:white;border:1px solid #e9e4da;border-radius:28px;overflow:hidden;margin:22px auto;box-shadow:0 12px 32px #17294008}
+#stage{display:grid;place-items:center;min-height:350px;background:radial-gradient(ellipse,#fff7db,#ffdf99);touch-action:pan-y;position:relative}
+#stage.track{cursor:crosshair;touch-action:none}
+#stage:before{content:"";width:124px;height:15px;background:#c5772740;border-radius:50%;position:absolute;top:calc(50% + 89px);filter:blur(4px)}
+#pet{width:192px;height:208px;position:relative;background:no-repeat url("spritesheet.png") 0 0}
+section{padding:clamp(20px,3.7vw,36px)}
+h2{font-size:20px;margin:0}
+button,a{color:inherit;touch-action:manipulation}
+button{background:#f3f5f8;border:0;border-radius:12px;font:inherit;font-weight:550;cursor:pointer;padding:10px 4px}
+button:hover{background:#e6ebef}
+button[aria-pressed=true]{background:#1c304d;color:white}
+button:focus-visible,a:focus-visible{outline:3px solid #b16500;outline-offset:3px}
+#choices{margin:22px 0 10px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#look{width:100%;background:#ffe5ad}
+#look[aria-pressed=true]{background:#1c304d}
+#pause{font-size:14px;color:#30577c;background:transparent;padding:6px 10px}
+#pause:disabled{visibility:hidden}
+p,footer{font-size:14px;color:#546277}
+p{margin:16px 0 0;min-height:3.2em}
+a{text-underline-offset:4px}
+@media(max-width:700px){main{max-width:460px;margin-top:24px}article{grid-template-columns:1fr;margin:14px auto}#stage{min-height:252px}#choices{margin-top:12px}small{font-size:10px}p{min-height:0}footer{gap:6px}section{padding:18px}}
+</style>
+<main>
+<header><h1>Jarvis 噜噜</h1><small>ROBOT &amp; DOT</small></header>
+<article>
+<div id="stage"><div role="img" id="pet" aria-label="头顶橘子、身穿深蓝西装的水豚噜噜"></div></div>
+<section>
+<div class="controls"><h2>选个动作</h2><button id="pause">暂停播放</button></div>
+<div id="choices"></div>
+<button id="look" aria-pressed="false">视线跟随</button>
+<p id="hint" aria-live="polite"></p>
+</section>
+</article>
+<footer><span><a href="avatar.png" download>下载头像</a>　<a href="spritesheet.png" download>下载精灵图</a></span>
+<span>© reliveyu-cmd · <a href="LICENSE-ART.txt">美术 CC BY-NC 4.0</a> · <a href="LICENSE-CODE.txt">代码 MIT</a></span></footer>
+</main>
+<script src="lulu.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const stage = $('stage'), pet = $('pet'), pause = $('pause'), look = $('look');
+let timer, current, frame, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function show(row, col) {
+  pet.style.backgroundPosition = (-col * lulu.frameWidth) + 'px ' + (-row * lulu.frameHeight) + 'px';
+}
+function front() { show(lulu.neutral.row, lulu.neutral.column); }
+function render() {
+  clearTimeout(timer);
+  if (!current) return front();
+  show(current.row, frame);
+  pause.textContent = playing ? '暂停播放' : '继续播放';
+  if (playing && !document.hidden) {
+    timer = setTimeout(() => {
+      frame = (frame + 1) % current.durationsMs.length;
+      render();
+    }, current.durationsMs[frame]);
+  }
+}
+function select(action) {
+  current = action;
+  frame = 0;
+  for (const btn of $('choices').children) btn.setAttribute('aria-pressed', String(btn.id === action?.id));
+  look.setAttribute('aria-pressed', String(!action));
+  pause.disabled = !action;
+  stage.classList.toggle('track', !action);
+  $('hint').textContent = action
+    ? action.label + ' · ' + action.durationsMs.length + ' 帧。选「视线跟随」，让噜噜看向你。'
+    : '在金色区域移动鼠标或滑动手指，也可以用方向键控制视线。';
+  render();
+}
+for (const action of lulu.animations) {
+  const btn = document.createElement('button');
+  btn.id = action.id;
+  btn.textContent = action.label;
+  btn.onclick = () => select(action);
+  $('choices').append(btn);
+}
+pause.onclick = () => { playing = !playing; render(); };
+look.onclick = () => select(current ? null : lulu.animations[0]);
+function point(x, y) {
+  if (Math.hypot(x, y) < 14) return front();
+  const n = lulu.look.directions;
+  const i = (Math.round(Math.atan2(x, -y) * n / (2 * Math.PI)) + n) % n;
+  show(lulu.look.rows[Math.floor(i / lulu.columns)], i % lulu.columns);
+}
+function follow(event) {
+  if (current) return;
+  const box = pet.getBoundingClientRect();
+  point(event.clientX - box.left - box.width/2, event.clientY - box.top - box.height/2);
+}
+stage.onpointermove = stage.onpointerdown = follow;
+stage.onpointerleave = () => { if (!current) front(); };
+const arrows = {ArrowUp:[0,-50],ArrowRight:[50,0],ArrowDown:[0,50],ArrowLeft:[-50,0]};
+document.addEventListener('keydown', event => {
+  if (!current && Object.hasOwn(arrows, event.key)) {
+    event.preventDefault();
+    point(...arrows[event.key]);
+  }
+});
+document.addEventListener('visibilitychange', render);
+select(lulu.animations[playing ? 3 : 0]);
+</script>
+</html>
